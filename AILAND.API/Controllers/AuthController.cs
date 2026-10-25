@@ -1,19 +1,22 @@
 ﻿using AILAND.API.Data;
 using AILAND.API.DTOs;
+using AILAND.API.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-namespace AILAND_API.Controllers
+namespace AILAND.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
     public class AuthController : ControllerBase
     {
         private readonly AilandDbContext _context;
+        private readonly EncryptionService _encryptionService;
 
-        public AuthController(AilandDbContext context)
+        public AuthController(AilandDbContext context, EncryptionService encryptionService)
         {
             _context = context;
+            _encryptionService = encryptionService;
         }
 
         [HttpPost("login")]
@@ -41,14 +44,38 @@ namespace AILAND_API.Controllers
             string username = request.Username.Trim();
             string password = request.Password.Trim();
 
+            // 1. Fetch user by username and delete flag only
             var user = await _context.UserMasters
-                             .AsNoTracking()
-                             .FirstOrDefaultAsync(x =>
-                                 x.Username.Trim() == username &&
-                                 x.Password.Trim() == password &&
-                                 x.DeleteFlag == false);
+                                     .AsNoTracking()
+                                     .FirstOrDefaultAsync(x =>
+                                         x.Username.Trim() == username &&
+                                         x.DeleteFlag == false);
 
-            if (user == null)
+            // 2. Verify if user exists and if the email is verified
+            if (user == null || user.IsEmailVerified == false)
+            {
+                return Unauthorized(new LoginResponse
+                {
+                    Success = false,
+                    Message = "Invalid username or password, or email not verified."
+                });
+            }
+
+            // 3. Verify password (handles AES decryption with a fallback for plain-text legacy records)
+            bool isPasswordValid = false;
+            try
+            {
+                // Try AES decryption first (for newly registered accounts)
+                string decryptedPassword = _encryptionService.Decrypt(user.Password);
+                isPasswordValid = (decryptedPassword == password);
+            }
+            catch
+            {
+                // Fallback: If decryption fails (e.g. plain-text legacy passwords like admin), compare directly
+                isPasswordValid = (user.Password.Trim() == password);
+            }
+
+            if (!isPasswordValid)
             {
                 return Unauthorized(new LoginResponse
                 {
@@ -57,6 +84,7 @@ namespace AILAND_API.Controllers
                 });
             }
 
+            // 4. Build successful response payload
             var response = new LoginResponse
             {
                 Success = true,
@@ -73,7 +101,7 @@ namespace AILAND_API.Controllers
                     Position = user.Position?.Trim(),
                     Username = user.Username?.Trim(),
                     ProfilePicture = user.ProfilePicture?.Trim(),
-                    AccessType = user.AccessType
+                    AccessType = user.AccessType ?? false
                 }
             };
 

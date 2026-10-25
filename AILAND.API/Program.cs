@@ -2,6 +2,7 @@ using AILAND.API.Data;
 using AILAND.API.Services;
 using Microsoft.EntityFrameworkCore;
 
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Controllers
@@ -12,8 +13,12 @@ builder.Services.AddDbContext<AilandDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("AilandConnection")));
 
-// Recommendation Service
+// Service
 builder.Services.AddScoped<RecommendationService>();
+builder.Services.AddScoped<EmailVerificationService>();
+builder.Services.AddScoped<RegistrationService>();
+builder.Services.AddScoped<EmailService>();
+builder.Services.AddScoped<EncryptionService>();
 
 // Built-in OpenAPI
 builder.Services.AddOpenApi();

@@ -54,8 +54,9 @@ namespace AILAND.API.Data
                 entity.Property(e => e.Username)
                       .HasColumnType("nchar(15)");
 
+                // Change this from nchar(15) to nvarchar(500) to support hashes!
                 entity.Property(e => e.Password)
-                      .HasColumnType("nchar(15)");
+                      .HasColumnType("nvarchar(500)");
 
                 entity.Property(e => e.ContactNo)
                       .HasColumnType("nchar(15)");
