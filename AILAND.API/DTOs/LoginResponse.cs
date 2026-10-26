@@ -31,6 +31,8 @@
 
         public string ProfilePicture { get; set; }
 
+        public bool IsEmailVerified { get; set; }
+
         public bool AccessType { get; set; }
     }
 }

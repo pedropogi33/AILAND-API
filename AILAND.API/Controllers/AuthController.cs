@@ -52,7 +52,7 @@ namespace AILAND.API.Controllers
                                          x.DeleteFlag == false);
 
             // 2. Verify if user exists and if the email is verified
-            if (user == null || user.IsEmailVerified == false)
+            if (user == null)
             {
                 return Unauthorized(new LoginResponse
                 {
@@ -101,6 +101,7 @@ namespace AILAND.API.Controllers
                     Position = user.Position?.Trim(),
                     Username = user.Username?.Trim(),
                     ProfilePicture = user.ProfilePicture?.Trim(),
+                    IsEmailVerified = user.IsEmailVerified ?? false,
                     AccessType = user.AccessType ?? false
                 }
             };
