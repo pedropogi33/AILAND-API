@@ -12,6 +12,7 @@
     public class UserInfo
     {
         public int ID { get; set; }
+        public string DeviceID { get; set; }
 
         public string FirstName { get; set; }
 

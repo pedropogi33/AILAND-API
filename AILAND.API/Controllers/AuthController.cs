@@ -92,6 +92,7 @@ namespace AILAND.API.Controllers
                 User = new UserInfo
                 {
                     ID = user.ID,
+                    DeviceID = user.DeviceID?.Trim(),
                     FirstName = user.FirstName?.Trim(),
                     MiddleName = user.MiddleName?.Trim(),
                     LastName = user.LastName?.Trim(),

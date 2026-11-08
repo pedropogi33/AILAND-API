@@ -1,7 +1,5 @@
 ﻿using AILAND.API.Models;
 using Microsoft.EntityFrameworkCore;
-using System.Collections.Generic;
-using System.Reflection.Emit;
 
 namespace AILAND.API.Data
 {
@@ -13,11 +11,8 @@ namespace AILAND.API.Data
         }
 
         public DbSet<SoilReading> SoilReadings { get; set; }
-
         public DbSet<Crop> Crops { get; set; }
-
         public DbSet<Recommendation> Recommendations { get; set; }
-
         public DbSet<UserMaster> UserMasters { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -48,18 +43,15 @@ namespace AILAND.API.Data
             modelBuilder.Entity<UserMaster>(entity =>
             {
                 entity.ToTable("tbl_UserMaster");
-
                 entity.HasKey(e => e.ID);
 
-                entity.Property(e => e.Username)
-                      .HasColumnType("nchar(15)");
+                entity.Property(e => e.Username).HasColumnType("nchar(15)");
+                entity.Property(e => e.Password).HasColumnType("nvarchar(500)");
+                entity.Property(e => e.ContactNo).HasColumnType("nchar(15)");
 
-                // Change this from nchar(15) to nvarchar(500) to support hashes!
-                entity.Property(e => e.Password)
-                      .HasColumnType("nvarchar(500)");
-
-                entity.Property(e => e.ContactNo)
-                      .HasColumnType("nchar(15)");
+                // Mappings for merged hardware columns
+                entity.Property(e => e.DeviceID).HasMaxLength(100);
+                entity.Property(e => e.DeviceName).HasMaxLength(150);
             });
         }
     }

@@ -40,5 +40,8 @@ namespace AILAND.API.Models
         public DateTime? EmailOTPExpiry { get; set; }
         public int? EmailOTPAttempts { get; set; }
         public DateTime? EmailOTPLastSentAt { get; set; }
+
+        public string? DeviceName { get; set; }
+        public DateTime? LastSeen { get; set; }
     }
 }

@@ -79,8 +79,10 @@ namespace AILAND.API.Controllers
             }
 
             crop.Name = updatedCrop.Name;
+            crop.Category = updatedCrop.Category;
             crop.MinPH = updatedCrop.MinPH;
             crop.MaxPH = updatedCrop.MaxPH;
+            crop.ImagePath = updatedCrop.ImagePath;
             crop.MinMoisture = updatedCrop.MinMoisture;
             crop.MaxMoisture = updatedCrop.MaxMoisture;
             crop.MinNitrogen = updatedCrop.MinNitrogen;
@@ -89,6 +91,14 @@ namespace AILAND.API.Controllers
             crop.MaxPhosphorus = updatedCrop.MaxPhosphorus;
             crop.MinPotassium = updatedCrop.MinPotassium;
             crop.MaxPotassium = updatedCrop.MaxPotassium;
+            crop.MinEC = updatedCrop.MinEC;
+            crop.MaxEC = updatedCrop.MaxEC;
+            crop.MinSoilTemp = updatedCrop.MinSoilTemp;
+            crop.MaxSoilTemp = updatedCrop.MaxSoilTemp;
+            crop.MinAirTemp = updatedCrop.MinAirTemp;
+            crop.MaxAirTemp = updatedCrop.MaxAirTemp;
+            crop.MinHumidity = updatedCrop.MinHumidity;
+            crop.MaxHumidity = updatedCrop.MaxHumidity;
 
             await _context.SaveChangesAsync();
 
