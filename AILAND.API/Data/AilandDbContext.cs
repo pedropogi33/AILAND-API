@@ -15,6 +15,8 @@ namespace AILAND.API.Data
         public DbSet<Recommendation> Recommendations { get; set; }
         public DbSet<UserMaster> UserMasters { get; set; }
 
+        public DbSet<Notifications> Notifications { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -52,6 +54,16 @@ namespace AILAND.API.Data
                 // Mappings for merged hardware columns
                 entity.Property(e => e.DeviceID).HasMaxLength(100);
                 entity.Property(e => e.DeviceName).HasMaxLength(150);
+            });
+
+            modelBuilder.Entity<Notifications>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.DeviceId).HasMaxLength(100).IsRequired();
+                entity.Property(e => e.Title).HasMaxLength(200).IsRequired();
+                entity.Property(e => e.Message).HasMaxLength(500).IsRequired();
+                entity.Property(e => e.Icon).HasMaxLength(50);
+                entity.Property(e => e.LevelClass).HasMaxLength(50);
             });
         }
     }
