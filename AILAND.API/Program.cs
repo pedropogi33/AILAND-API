@@ -19,6 +19,7 @@ builder.Services.AddScoped<EmailVerificationService>();
 builder.Services.AddScoped<RegistrationService>();
 builder.Services.AddScoped<EmailService>();
 builder.Services.AddScoped<EncryptionService>();
+builder.Services.AddScoped<GeminiService>();
 
 // Built-in OpenAPI
 builder.Services.AddOpenApi();
