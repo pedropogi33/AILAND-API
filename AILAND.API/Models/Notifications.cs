@@ -11,4 +11,13 @@
         public bool IsRead { get; set; } = false;
         public DateTime ReadingDate { get; set; } = DateTime.UtcNow;
     }
+    public class SoilReportEmailRequest
+    {
+        public int ID { get; set; }
+        public string Email { get; set; }
+        public string DeviceId { get; set; }
+        public string StartDate { get; set; }
+        public string EndDate { get; set; }
+        public string ThresholdFlag { get; set; }
+    }
 }

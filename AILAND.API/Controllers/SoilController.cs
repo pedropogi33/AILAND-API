@@ -3,6 +3,9 @@ using AILAND.API.Models;
 using AILAND.API.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Net;
+using System.Net.Mail;
+using System.Text;
 
 namespace AILAND.API.Controllers
 {
@@ -11,10 +14,12 @@ namespace AILAND.API.Controllers
     public class SoilController : ControllerBase
     {
         private readonly AilandDbContext _context;
+        private readonly IConfiguration _configuration;
 
-        public SoilController(AilandDbContext context)
+        public SoilController(AilandDbContext context, IConfiguration configuration)
         {
             _context = context;
+            _configuration = configuration;
         }
         // POST: api/soil
         [HttpPost]
@@ -362,6 +367,92 @@ namespace AILAND.API.Controllers
             };
 
             return Ok(result);
+        }
+        [HttpPost("email-report")]
+        public async Task<IActionResult> EmailSoilReport([FromBody] SoilReportEmailRequest request)
+        {
+            if (string.IsNullOrEmpty(request?.Email))
+            {
+                return BadRequest(new { success = false, message = "Recipient email is required." });
+            }
+
+            try
+            {
+                // 1. Read credentials from appsettings.json
+                string senderEmail = _configuration["EmailSettings:SenderEmail"];
+                string appPassword = _configuration["EmailSettings:AppPassword"];
+
+                // 2. Fetch and filter readings from your database (replace with your actual DB query)
+                var readings = await _context.SoilReadings
+                      .FromSqlInterpolated(
+                          $"EXEC dbo.sp_GetLatestSoilReading @UserID={request.ID}")
+                      .AsNoTracking()
+                      .ToListAsync();
+
+                var reading = readings.FirstOrDefault();
+
+                var query = readings.AsQueryable();
+
+                if (!string.IsNullOrEmpty(request.DeviceId))
+                {
+                    query = query.Where(r => request.DeviceId.Equals(r.DeviceId, StringComparison.OrdinalIgnoreCase));
+                }
+
+                if (!string.IsNullOrEmpty(request.ThresholdFlag))
+                {
+                    if (request.ThresholdFlag == "LOW_MOISTURE")
+                        query = query.Where(r => r.Moisture < 30);
+                    else if (request.ThresholdFlag == "PH_ABNORMAL")
+                        query = query.Where(r => r.PH < 6.0 || r.PH > 7.5);
+                    else if (request.ThresholdFlag == "CRITICAL_TEMP")
+                        query = query.Where(r => r.Temperature > 35);
+                }
+
+                if (DateTime.TryParse(request.StartDate, out DateTime startDt) && DateTime.TryParse(request.EndDate, out DateTime endDt))
+                {
+                    endDt = endDt.Date.AddDays(1).AddSeconds(-1);
+                    query = query.Where(r => r.ReadingDate >= startDt && r.ReadingDate <= endDt);
+                }
+
+                var exportList = query.OrderByDescending(r => r.ReadingDate).ToList();
+
+                // 3. Build Excel-compatible CSV in memory
+                var csvBuilder = new StringBuilder();
+                csvBuilder.AppendLine("Log ID,Timestamp,Device ID,Moisture (%),pH Level,Temperature (C),Health Status");
+
+                foreach (var r in exportList)
+                {
+                    string status = r.Moisture < 30 ? "Low Moisture" : (r.PH < 6.0 || r.PH > 7.5 ? "pH Abnormal" : "Optimal");
+                    csvBuilder.AppendLine($"#LOG-{r.Id},\"{r.ReadingDate:yyyy-MM-dd HH:mm:ss}\",{r.DeviceId},{r.Moisture},{r.PH},{r.Temperature},{status}");
+                }
+
+                byte[] fileBytes = Encoding.UTF8.GetBytes(csvBuilder.ToString());
+                string fileName = $"AILAND_HistoryLogs_{DateTime.Now:yyyyMMdd_HHmm}.csv";
+
+                // 4. Send email with CSV attachment via Gmail SMTP
+                using (var memoryStream = new MemoryStream(fileBytes))
+                using (var mail = new MailMessage())
+                {
+                    mail.From = new MailAddress(senderEmail, "AILAND Notifications");
+                    mail.To.Add(request.Email);
+                    mail.Subject = "AILAND Soil Telemetry History Logs Report";
+                    mail.Body = $"Attached is your requested soil telemetry history report ({exportList.Count} records).\n\nGenerated on: {DateTime.Now:MMM dd, yyyy hh:mm tt}";
+                    mail.Attachments.Add(new Attachment(memoryStream, fileName, "text/csv"));
+
+                    using (var smtp = new SmtpClient("smtp.gmail.com", 587))
+                    {
+                        smtp.Credentials = new NetworkCredential(senderEmail, appPassword);
+                        smtp.EnableSsl = true;
+                        await smtp.SendMailAsync(mail);
+                    }
+                }
+
+                return Ok(new { success = true, message = $"Report successfully sent to {request.Email}." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = "Failed to send email: " + ex.Message });
+            }
         }
     }
 }

@@ -1,6 +1,8 @@
 ﻿using AILAND.API.Data;
 using AILAND.API.DTOs;
+using AILAND.API.Models.EmailVerification;
 using AILAND.API.Services;
+using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,16 +13,18 @@ namespace AILAND.API.Controllers
     public class AuthController : ControllerBase
     {
         private readonly AilandDbContext _context;
+        private readonly EmailService _emailService;
         private readonly EncryptionService _encryptionService;
 
-        public AuthController(AilandDbContext context, EncryptionService encryptionService)
+        public AuthController(AilandDbContext context, EmailService emailService, EncryptionService encryptionService)
         {
             _context = context;
+            _emailService = emailService;
             _encryptionService = encryptionService;
         }
 
         [HttpPost("login")]
-        public async Task<IActionResult> Login([FromBody] LoginRequest request)
+        public async Task<IActionResult> Login([FromBody] DTOs.LoginRequest request)
         {
             if (request == null)
             {
@@ -108,6 +112,100 @@ namespace AILAND.API.Controllers
             };
 
             return Ok(response);
+        }
+        [HttpPost("forgot-password/send")]
+        public async Task<IActionResult> SendOtp([FromBody] ForgotPasswordRequest request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.Email))
+            {
+                return BadRequest(new { success = false, message = "Email address is required." });
+            }
+
+            string email = request.Email.Trim();
+            var user = await _context.UserMasters
+                .FirstOrDefaultAsync(x => x.Email.Trim() == email && x.DeleteFlag == false);
+
+            if (user == null)
+            {
+                return NotFound(new { success = false, message = "No active account found with this email address." });
+            }
+
+            // 1. Generate secure 6-digit OTP and hash it using OtpHelper
+            string plainOtp = OtpHelper.GenerateOtp();
+            user.EmailOTPHash = OtpHelper.HashOtp(plainOtp);
+            user.EmailOTPExpiry = DateTime.UtcNow.AddMinutes(10);
+            user.EmailOTPAttempts = 0;
+            user.EmailOTPLastSentAt = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+
+            // 2. TODO: Trigger your SMTP email service to send `plainOtp` to user.Email
+             _emailService.ForgotPassSendOtpAsync(user.Email, plainOtp);
+
+            return Ok(new { success = true, message = "Verification code sent to your email." });
+        }
+
+        [HttpPost("forgot-password/verify")]
+        public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Otp))
+            {
+                return BadRequest(new { success = false, message = "Email and verification code are required." });
+            }
+
+            string email = request.Email.Trim();
+            string hashedInputOtp = OtpHelper.HashOtp(request.Otp.Trim());
+
+            var user = await _context.UserMasters
+                .FirstOrDefaultAsync(x => x.Email.Trim() == email && x.DeleteFlag == false);
+
+            if (user == null || user.EmailOTPHash != hashedInputOtp || user.EmailOTPExpiry < DateTime.UtcNow)
+            {
+                return BadRequest(new { success = false, message = "Invalid or expired verification code." });
+            }
+
+            return Ok(new { success = true, message = "Code verified successfully." });
+        }
+
+        [HttpPost("forgot-password/reset")]
+        public async Task<IActionResult> ResetPassword([FromBody] DTOs.ResetPasswordRequest request)
+        {
+            // Safety check incase body is completely empty
+            if (request == null)
+            {
+                return BadRequest(new { success = false, message = "Request body is empty." });
+            }
+
+            if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.NewPassword))
+            {
+                return BadRequest(new { success = false, message = "Email and new password are required." });
+            }
+
+            if (request.NewPassword.Length < 8)
+            {
+                return BadRequest(new { success = false, message = "Password must be at least 8 characters long." });
+            }
+
+            string email = request.Email.Trim();
+            var user = await _context.UserMasters
+                .FirstOrDefaultAsync(x => x.Email.Trim() == email && x.DeleteFlag == false);
+
+            if (user == null)
+            {
+                return NotFound(new { success = false, message = "User not found for email: " + email });
+            }
+
+            // Encrypt new password using AES EncryptionService
+            user.Password = _encryptionService.Encrypt(request.NewPassword);
+
+            // Clear OTP fields so they cannot be reused
+            user.EmailOTPHash = null;
+            user.EmailOTPExpiry = null;
+            user.EmailOTPAttempts = 0;
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new { success = true, message = "Password successfully reset!" });
         }
     }
 }
