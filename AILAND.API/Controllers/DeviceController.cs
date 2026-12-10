@@ -81,7 +81,7 @@ namespace AILAND.API.Controllers
             }
         }
 
-        // POST: api/device/heartbeat (Called by ESP32 hardware)
+        // POST: api/device/heartbeat 
         [HttpPost("heartbeat")]
         public async Task<IActionResult> PostHeartbeat([FromBody] DeviceHeartbeatDto dto)
         {
@@ -111,7 +111,7 @@ namespace AILAND.API.Controllers
             }
         }
 
-        // PUT: api/device/update/5 (Called when assigning or updating device configuration for a user)
+        // PUT: api/device/update/5 
         [HttpPut("update/{userId:int}")]
         public async Task<IActionResult> UpdateUserDevice(int userId, [FromBody] DeviceUpdateDto dto)
         {
@@ -135,7 +135,6 @@ namespace AILAND.API.Controllers
                 user.DeviceID = dto.DeviceId.Trim();
                 user.DeviceName = string.IsNullOrWhiteSpace(dto.DeviceName) ? "AILAND Node" : dto.DeviceName.Trim();
 
-                // Reset LastSeen if a brand new device ID is being bound
                 if (oldDeviceId != user.DeviceID)
                 {
                     user.LastSeen = null;

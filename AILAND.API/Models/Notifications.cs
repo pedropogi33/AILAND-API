@@ -9,7 +9,7 @@
         public string Icon { get; set; } = "fa-bell";
         public string LevelClass { get; set; } = "text-warning";
         public bool IsRead { get; set; } = false;
-        public DateTime ReadingDate { get; set; } = DateTime.UtcNow;
+        public DateTime ReadingDate { get; set; }
     }
     public class SoilReportEmailRequest
     {

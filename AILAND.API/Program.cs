@@ -39,23 +39,23 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 // PROD: Set base path for IIS sub-application
-//app.UsePathBase("/ailandapi");
+app.UsePathBase("/ailandapi");
 
 app.MapOpenApi();
 
 //DEV
-app.UseSwaggerUI(options =>
-{
-    options.SwaggerEndpoint(
-        "/openapi/v1.json",
-        "AILAND API v1");
-});
-
-// PROD: Point Swagger to the updated sub-application openapi endpoint
 //app.UseSwaggerUI(options =>
 //{
-//    options.SwaggerEndpoint("/ailandapi/openapi/v1.json", "AILAND API v1");
+//    options.SwaggerEndpoint(
+//        "/openapi/v1.json",
+//        "AILAND API v1");
 //});
+
+// PROD: Point Swagger to the updated sub-application openapi endpoint
+app.UseSwaggerUI(options =>
+{
+    options.SwaggerEndpoint("/ailandapi/openapi/v1.json", "AILAND API v1");
+});
 
 app.UseCors("AllowAILAND");
 

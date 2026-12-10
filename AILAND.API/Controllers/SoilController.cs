@@ -3,6 +3,7 @@ using AILAND.API.Models;
 using AILAND.API.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System;
 using System.Net;
 using System.Net.Mail;
 using System.Text;
@@ -15,16 +16,47 @@ namespace AILAND.API.Controllers
     {
         private readonly AilandDbContext _context;
         private readonly IConfiguration _configuration;
+        private static readonly TimeZoneInfo PhTimeZone = GetPhilippineTimeZone();
 
         public SoilController(AilandDbContext context, IConfiguration configuration)
         {
             _context = context;
             _configuration = configuration;
         }
+        private static TimeZoneInfo GetPhilippineTimeZone()
+        {
+            string[] candidateIds =
+            {
+                "Singapore Standard Time",
+                "Asia/Manila",
+                "Taipei Standard Time"
+            };
+
+            foreach (var id in candidateIds)
+            {
+                try
+                {
+                    return TimeZoneInfo.FindSystemTimeZoneById(id);
+                }
+                catch (TimeZoneNotFoundException)
+                {
+
+                }
+                catch (InvalidTimeZoneException)
+                {
+                 
+                }
+            }
+
+            return TimeZoneInfo.CreateCustomTimeZone(
+                "PHT",
+                TimeSpan.FromHours(8),
+                "Philippine Standard Time",
+                "Philippine Standard Time");
+        }
         // POST: api/soil
         [HttpPost]
-        public async Task<IActionResult> CreateReading(
-            [FromBody] SoilReading reading)
+        public async Task<IActionResult> CreateReading([FromBody] SoilReading reading)
         {
             if (reading == null)
             {
@@ -36,17 +68,13 @@ namespace AILAND.API.Controllers
                 return BadRequest("DeviceId is required.");
             }
 
-            reading.Id = 0;
+            var nowPh = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PhTimeZone);
 
-            if (reading.ReadingDate == default)
-            {
-                reading.ReadingDate = DateTime.UtcNow;
-            }
+            reading.Id = 0;
+            reading.ReadingDate = nowPh;
 
             _context.SoilReadings.Add(reading);
-            await _context.SaveChangesAsync();
 
-            // --- AUTOMATED THRESHOLD CHECK & NOTIFICATION GENERATION ---
             if (reading.Moisture < 20.0)
             {
                 _context.Notifications.Add(new Notifications
@@ -57,7 +85,7 @@ namespace AILAND.API.Controllers
                     Icon = "fa-tint",
                     LevelClass = "text-warning",
                     IsRead = false,
-                    ReadingDate = DateTime.UtcNow
+                    ReadingDate = nowPh
                 });
             }
 
@@ -71,7 +99,7 @@ namespace AILAND.API.Controllers
                     Icon = "fa-thermometer-full",
                     LevelClass = "text-danger",
                     IsRead = false,
-                    ReadingDate = DateTime.UtcNow
+                    ReadingDate = nowPh
                 });
             }
 
@@ -85,7 +113,7 @@ namespace AILAND.API.Controllers
                     Icon = "fa-flask",
                     LevelClass = "text-warning",
                     IsRead = false,
-                    ReadingDate = DateTime.UtcNow
+                    ReadingDate = nowPh
                 });
             }
 
@@ -100,15 +128,27 @@ namespace AILAND.API.Controllers
 
         // GET: api/soil/notifications/unread
         [HttpGet("notifications/unread")]
-        public async Task<IActionResult> GetUnreadNotifications()
+        public async Task<IActionResult> GetUnreadNotifications([FromQuery] string deviceId)
         {
+            if (string.IsNullOrWhiteSpace(deviceId))
+                return BadRequest(new { success = false, message = "Device ID is required." });
+
             var unread = await _context.Notifications
-                .Where(n => !n.IsRead)
+                .Where(n => n.DeviceId == deviceId && !n.IsRead)
                 .OrderByDescending(n => n.ReadingDate)
                 .ToListAsync();
 
             return Ok(new { success = true, count = unread.Count, data = unread });
         }
+        //public async Task<IActionResult> GetUnreadNotifications()
+        //{
+        //    var unread = await _context.Notifications
+        //        .Where(n => !n.IsRead)
+        //        .OrderByDescending(n => n.ReadingDate)
+        //        .ToListAsync();
+
+        //    return Ok(new { success = true, count = unread.Count, data = unread });
+        //}
 
         // POST: api/soil/notifications/mark-read/5
         [HttpPost("notifications/mark-read/{id:int}")]
@@ -128,9 +168,13 @@ namespace AILAND.API.Controllers
 
         // GET: api/soil/notifications/all
         [HttpGet("notifications/all")]
-        public async Task<IActionResult> GetAllNotifications()
+        public async Task<IActionResult> GetAllNotifications([FromQuery] string deviceId)
         {
+            if (string.IsNullOrWhiteSpace(deviceId))
+                return BadRequest(new { success = false, message = "Device ID is required." });
+
             var all = await _context.Notifications
+                .Where(n => n.DeviceId == deviceId)
                 .OrderByDescending(n => n.ReadingDate)
                 .Take(50)
                 .ToListAsync();
@@ -202,7 +246,6 @@ namespace AILAND.API.Controllers
             }
             catch (Exception ex)
             {
-                // Log the exception in production.
                 return StatusCode(500, new
                 {
                     message = "An error occurred while retrieving soil readings."
@@ -286,7 +329,6 @@ namespace AILAND.API.Controllers
             var latestReading = readings.FirstOrDefault();
             if (latestReading == null) return NotFound("No sensor reading available for user.");
 
-            // Fallback defaults for optimal ranges if bounds are null in database
             double targetMinMoisture = crop.MinMoisture ?? 60.0;
             double targetMaxMoisture = crop.MaxMoisture ?? 80.0;
             double targetMinPH = crop.MinPH ?? 6.0;
@@ -299,7 +341,6 @@ namespace AILAND.API.Controllers
             double targetMinK = crop.MinPotassium ?? 100.0;
             double targetMaxK = crop.MaxPotassium ?? 160.0;
 
-            // Use midpoints of optimal ranges for deviation calculations
             double targetMoistureMid = (targetMinMoisture + targetMaxMoisture) / 2.0;
             double targetPHMid = (targetMinPH + targetMaxPH) / 2.0;
             double targetNMid = (targetMinN + targetMaxN) / 2.0;
@@ -378,14 +419,12 @@ namespace AILAND.API.Controllers
 
             try
             {
-                // 1. Read credentials from appsettings.json
                 string senderEmail = _configuration["EmailSettings:SenderEmail"];
                 string appPassword = _configuration["EmailSettings:AppPassword"];
 
-                // 2. Fetch and filter readings from your database (replace with your actual DB query)
                 var readings = await _context.SoilReadings
                       .FromSqlInterpolated(
-                          $"EXEC dbo.sp_GetLatestSoilReading @UserID={request.ID}")
+                          $"EXEC dbo.sp_GetSoilReading @UserID={request.ID}")
                       .AsNoTracking()
                       .ToListAsync();
 
@@ -416,7 +455,6 @@ namespace AILAND.API.Controllers
 
                 var exportList = query.OrderByDescending(r => r.ReadingDate).ToList();
 
-                // 3. Build Excel-compatible CSV in memory
                 var csvBuilder = new StringBuilder();
                 csvBuilder.AppendLine("Log ID,Timestamp,Device ID,Moisture (%),pH Level,Temperature (C),Health Status");
 
@@ -429,7 +467,6 @@ namespace AILAND.API.Controllers
                 byte[] fileBytes = Encoding.UTF8.GetBytes(csvBuilder.ToString());
                 string fileName = $"AILAND_HistoryLogs_{DateTime.Now:yyyyMMdd_HHmm}.csv";
 
-                // 4. Send email with CSV attachment via Gmail SMTP
                 using (var memoryStream = new MemoryStream(fileBytes))
                 using (var mail = new MailMessage())
                 {

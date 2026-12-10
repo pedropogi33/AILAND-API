@@ -1,5 +1,5 @@
-﻿using AILAND.API.Data; // Replace with your actual DbContext namespace
-using AILAND.API.Models; // Replace with your actual User entity namespace
+﻿using AILAND.API.Data;
+using AILAND.API.Models; 
 using AILAND.API.Services;
 using Google;
 using Microsoft.AspNetCore.Mvc;
@@ -14,7 +14,7 @@ namespace AILAND.API.Controllers
     [ApiController]
     public class UserController : ControllerBase
     {
-        private readonly AilandDbContext _context; // Replace with your actual DbContext class name
+        private readonly AilandDbContext _context; 
         private readonly EncryptionService _encryptionService;
 
         public UserController(AilandDbContext context, EncryptionService encryptionService)
@@ -70,7 +70,6 @@ namespace AILAND.API.Controllers
                     return NotFound(new { message = "User not found." });
                 }
 
-                // Check if the updated username is already taken by another user
                 bool usernameExists = await _context.UserMasters
                     .AnyAsync(u => u.Username == request.Username.Trim() && u.ID != userId);
 
@@ -83,7 +82,6 @@ namespace AILAND.API.Controllers
                 user.LastName = request.LastName.Trim();
                 user.Username = request.Username.Trim();
 
-                // Encrypt and update password only if a new one was provided
                 if (!string.IsNullOrWhiteSpace(request.Password))
                 {
                     user.Password = _encryptionService.Encrypt(request.Password);

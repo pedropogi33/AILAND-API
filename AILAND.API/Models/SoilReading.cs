@@ -18,6 +18,6 @@
 
         public double Potassium { get; set; }
 
-        public DateTime ReadingDate { get; set; } = DateTime.UtcNow;
+        public DateTime ReadingDate { get; set; }
     }
 }

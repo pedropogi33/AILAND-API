@@ -48,14 +48,12 @@ namespace AILAND.API.Controllers
             string username = request.Username.Trim();
             string password = request.Password.Trim();
 
-            // 1. Fetch user by username and delete flag only
             var user = await _context.UserMasters
                                      .AsNoTracking()
                                      .FirstOrDefaultAsync(x =>
                                          x.Username.Trim() == username &&
                                          x.DeleteFlag == false);
 
-            // 2. Verify if user exists and if the email is verified
             if (user == null)
             {
                 return Unauthorized(new LoginResponse
@@ -65,17 +63,14 @@ namespace AILAND.API.Controllers
                 });
             }
 
-            // 3. Verify password (handles AES decryption with a fallback for plain-text legacy records)
             bool isPasswordValid = false;
             try
             {
-                // Try AES decryption first (for newly registered accounts)
                 string decryptedPassword = _encryptionService.Decrypt(user.Password);
                 isPasswordValid = (decryptedPassword == password);
             }
             catch
             {
-                // Fallback: If decryption fails (e.g. plain-text legacy passwords like admin), compare directly
                 isPasswordValid = (user.Password.Trim() == password);
             }
 
@@ -88,7 +83,6 @@ namespace AILAND.API.Controllers
                 });
             }
 
-            // 4. Build successful response payload
             var response = new LoginResponse
             {
                 Success = true,
@@ -130,7 +124,6 @@ namespace AILAND.API.Controllers
                 return NotFound(new { success = false, message = "No active account found with this email address." });
             }
 
-            // 1. Generate secure 6-digit OTP and hash it using OtpHelper
             string plainOtp = OtpHelper.GenerateOtp();
             user.EmailOTPHash = OtpHelper.HashOtp(plainOtp);
             user.EmailOTPExpiry = DateTime.UtcNow.AddMinutes(10);
@@ -139,7 +132,6 @@ namespace AILAND.API.Controllers
 
             await _context.SaveChangesAsync();
 
-            // 2. TODO: Trigger your SMTP email service to send `plainOtp` to user.Email
              _emailService.ForgotPassSendOtpAsync(user.Email, plainOtp);
 
             return Ok(new { success = true, message = "Verification code sent to your email." });
@@ -170,7 +162,6 @@ namespace AILAND.API.Controllers
         [HttpPost("forgot-password/reset")]
         public async Task<IActionResult> ResetPassword([FromBody] DTOs.ResetPasswordRequest request)
         {
-            // Safety check incase body is completely empty
             if (request == null)
             {
                 return BadRequest(new { success = false, message = "Request body is empty." });
@@ -194,11 +185,8 @@ namespace AILAND.API.Controllers
             {
                 return NotFound(new { success = false, message = "User not found for email: " + email });
             }
-
-            // Encrypt new password using AES EncryptionService
             user.Password = _encryptionService.Encrypt(request.NewPassword);
 
-            // Clear OTP fields so they cannot be reused
             user.EmailOTPHash = null;
             user.EmailOTPExpiry = null;
             user.EmailOTPAttempts = 0;
